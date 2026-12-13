@@ -25,7 +25,7 @@
             </div>
             <div id="student-badge" class="hidden items-center space-x-2 text-xs bg-indigo-700 px-2.5 py-1 rounded-lg">
                 <span id="header-student-name" class="font-semibold"></span>
-                <button onclick="logoutStudent()" class="hover:text-rose-300 ml-1">
+                <button onclick="logoutStudent()" title="Log out" class="hover:text-rose-300 ml-1">
                     <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
                 </button>
             </div>
@@ -67,7 +67,7 @@
 
             <!-- Input Area (Date, Subject, Topic + Message) -->
             <form onsubmit="sendStudentMessage(event)" class="p-3 bg-white border-t border-slate-200 space-y-2">
-                <!-- Date, Subject & Topic Row -->
+                <!-- Subject & Date Row -->
                 <div class="grid grid-cols-2 gap-2">
                     <div>
                         <label for="messageSubject" class="block text-[10px] font-semibold text-slate-500 mb-0.5">Subject</label>
@@ -78,15 +78,20 @@
                         <input type="date" id="messageDate" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                     </div>
                 </div>
+
+                <!-- Topic Row -->
                 <div>
                     <label for="messageTopic" class="block text-[10px] font-semibold text-slate-500 mb-0.5">Topic</label>
                     <input type="text" id="messageTopic" placeholder="e.g. Quadratic Equations Homework" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 </div>
 
-                <!-- Message Text & Send Button -->
+                <!-- Message Text & Action Buttons -->
                 <div class="flex gap-2 pt-1">
                     <input type="text" id="messageText" placeholder="Type a message for your teacher..." required class="flex-1 px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white p-2 rounded-xl transition-colors">
+                    <button type="button" onclick="clearMessageFields()" title="Clear subject, topic, and message" class="bg-slate-100 hover:bg-slate-200 text-slate-600 p-2 rounded-xl transition-colors border border-slate-200">
+                        <i data-lucide="eraser" class="w-4 h-4"></i>
+                    </button>
+                    <button type="submit" title="Send message" class="bg-indigo-600 hover:bg-indigo-700 text-white p-2 rounded-xl transition-colors">
                         <i data-lucide="send" class="w-4 h-4"></i>
                     </button>
                 </div>
@@ -96,8 +101,7 @@
     </div>
 
     <script>
-        // Auto-populate today's date in both the header badge and date input
-        document.addEventListener("DOMContentLoaded", () => {
+        function setDefaultDates() {
             const today = new Date();
             const dateBadge = document.getElementById("current-date");
             const dateInput = document.getElementById("messageDate");
@@ -110,8 +114,25 @@
                 });
             }
             if (dateInput) {
-                dateInput.value = today.toISOString().split("T")[0];
+                const year = today.getFullYear();
+                const month = String(today.getMonth() + 1).padStart(2, "0");
+                const day = String(today.getDate()).padStart(2, "0");
+                dateInput.value = `${year}-${month}-${day}`;
             }
+        }
+
+        function clearMessageFields() {
+            const subjectInput = document.getElementById("messageSubject");
+            const topicInput = document.getElementById("messageTopic");
+            const messageInput = document.getElementById("messageText");
+
+            if (subjectInput) subjectInput.value = "";
+            if (topicInput) topicInput.value = "";
+            if (messageInput) messageInput.value = "";
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            setDefaultDates();
             if (window.lucide) {
                 lucide.createIcons();
             }
