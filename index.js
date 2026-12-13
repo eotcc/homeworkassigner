@@ -23,14 +23,65 @@ const db = getFirestore(app);
 
 let currentStudent = null;
 
-document.addEventListener('DOMContentLoaded', () => {
-    if (typeof lucide !== 'undefined') lucide.createIcons();
+function getLocalCalendarDate(dateObj = new Date()) {
+    const year = dateObj.getFullYear();
+    const month = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const day = String(dateObj.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
+
+function formatCalendarDisplay(isoDateStr) {
+    if (!isoDateStr) return "";
+    const parts = isoDateStr.split("-").map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return isoDateStr;
+    const [year, month, day] = parts;
+    const localDate = new Date(year, month - 1, day);
+    return localDate.toLocaleDateString(undefined, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: "numeric"
+    });
+}
+
+function updateHeaderCalendarBadge() {
+    const dateBadge = document.getElementById("current-date");
+    if (!dateBadge) return;
+    const todayIso = getLocalCalendarDate(new Date());
+    dateBadge.textContent = formatCalendarDisplay(todayIso);
+}
+
+function scheduleEvery24Hours() {
+    updateHeaderCalendarBadge();
+
+    const now = new Date();
+    const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+        0, 0, 0, 0
+    );
+    const msUntilMidnight = Math.max(0, nextMidnight - now);
+
+    setTimeout(() => {
+        updateHeaderCalendarBadge();
+        setInterval(updateHeaderCalendarBadge, 24 * 60 * 60 * 1000);
+    }, msUntilMidnight);
+}
+
+window.getPortalCalendarDate = function() {
+    return getLocalCalendarDate(new Date());
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+    scheduleEvery24Hours();
+    if (typeof lucide !== "undefined") lucide.createIcons();
 });
 
 // Verify strictly by ID code in `student_registrations`
 window.verifyStudent = async function(event) {
     event.preventDefault();
-    const inputVal = document.getElementById('studentCodeInput').value.trim();
+    const inputVal = document.getElementById("studentCodeInput").value.trim();
 
     if (!inputVal) {
         showToast("Please enter a student ID code.", "error");
@@ -44,7 +95,7 @@ window.verifyStudent = async function(event) {
 
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
-            
+
             // Match strictly against ID code
             if (data.id && String(data.id).toUpperCase() === searchUpper) {
                 matchedStudent = { firestoreId: docSnap.id, ...data };
@@ -57,21 +108,23 @@ window.verifyStudent = async function(event) {
         }
 
         currentStudent = matchedStudent;
-        currentStudent.normalizedId = String(currentStudent.id || '').toUpperCase();
+        currentStudent.normalizedId = String(currentStudent.id || "").toUpperCase();
 
-        const studentName = currentStudent.fullName || `${currentStudent.firstName || ''} ${currentStudent.lastName || ''}`.trim() || 'Student';
+        const studentName = currentStudent.fullName || `${currentStudent.firstName || ""} ${currentStudent.lastName || ""}`.trim() || "Student";
 
-        document.getElementById('display-student-name').innerText = studentName;
-        document.getElementById('display-student-grade').innerText = currentStudent.grade || 'N/A';
-        document.getElementById('display-student-id').innerText = currentStudent.id || 'N/A';
-        document.getElementById('header-student-name').innerText = studentName;
+        document.getElementById("display-student-name").innerText = studentName;
+        document.getElementById("display-student-grade").innerText = currentStudent.grade || "N/A";
+        document.getElementById("display-student-id").innerText = currentStudent.id || "N/A";
+        document.getElementById("header-student-name").innerText = studentName;
 
-        document.getElementById('step-login').classList.add('hidden');
-        document.getElementById('step-messaging').classList.remove('hidden');
-        document.getElementById('student-badge').classList.remove('hidden');
-        document.getElementById('student-badge').classList.add('flex');
+        updateHeaderCalendarBadge();
 
-        showToast(`Welcome back, ${studentName}!`, 'success');
+        document.getElementById("step-login").classList.add("hidden");
+        document.getElementById("step-messaging").classList.remove("hidden");
+        document.getElementById("student-badge").classList.remove("hidden");
+        document.getElementById("student-badge").classList.add("flex");
+
+        showToast(`Welcome back, ${studentName}!`, "success");
         await fetchStudentMessages();
 
     } catch (error) {
@@ -84,37 +137,39 @@ window.sendStudentMessage = async function(event) {
     event.preventDefault();
     if (!currentStudent) return;
 
-    const subjectInput = document.getElementById('messageSubject');
-    const topicInput = document.getElementById('messageTopic');
-    const dateInput = document.getElementById('messageDate');
-    const messageInput = document.getElementById('messageText');
+    const subjectInput = document.getElementById("messageSubject");
+    const topicInput = document.getElementById("messageTopic");
+    const dateInput = document.getElementById("messageDate");
+    const messageInput = document.getElementById("messageText");
 
-    const subject = subjectInput ? subjectInput.value.trim() : '';
-    const topic = topicInput ? topicInput.value.trim() : '';
-    const selectedDate = (dateInput && dateInput.value) ? dateInput.value : new Date().toISOString().split('T')[0];
-    const content = messageInput.value.trim();
+    const subject = subjectInput ? subjectInput.value.trim() : "";
+    const topic = topicInput ? topicInput.value.trim() : "";
+    const calendarDate = (dateInput && dateInput.value)
+        ? dateInput.value
+        : getLocalCalendarDate(new Date());
+    const content = messageInput ? messageInput.value.trim() : "";
 
     if (!content) return;
 
-    const studentIdQuery = currentStudent.normalizedId || String(currentStudent.id || '').toUpperCase();
+    const studentIdQuery = currentStudent.normalizedId || String(currentStudent.id || "").toUpperCase();
 
     const payload = {
         id: studentIdQuery,
-        studentName: currentStudent.fullName || `${currentStudent.firstName || ''} ${currentStudent.lastName || ''}`.trim(),
-        grade: currentStudent.grade || 'N/A',
+        studentName: currentStudent.fullName || `${currentStudent.firstName || ""} ${currentStudent.lastName || ""}`.trim(),
+        grade: currentStudent.grade || "N/A",
         subject,
         topic,
-        date: selectedDate,
+        date: calendarDate,
         message: content,
         createdAt: new Date().toISOString(),
-        sender: 'student'
+        sender: "student"
     };
 
     try {
         await addDoc(collection(db, "student_communications"), payload);
-        if (subjectInput) subjectInput.value = '';
-        if (topicInput) topicInput.value = '';
-        messageInput.value = '';
+        if (subjectInput) subjectInput.value = "";
+        if (topicInput) topicInput.value = "";
+        if (messageInput) messageInput.value = "";
         showToast("Message sent to teacher!", "success");
         await fetchStudentMessages();
     } catch (error) {
@@ -125,10 +180,10 @@ window.sendStudentMessage = async function(event) {
 
 async function fetchStudentMessages() {
     if (!currentStudent) return;
-    const container = document.getElementById('student-messages-list');
+    const container = document.getElementById("student-messages-list");
 
     try {
-        const studentIdQuery = currentStudent.normalizedId || String(currentStudent.id || '').toUpperCase();
+        const studentIdQuery = currentStudent.normalizedId || String(currentStudent.id || "").toUpperCase();
         const q = query(
             collection(db, "student_communications"),
             where("id", "==", studentIdQuery)
@@ -148,25 +203,29 @@ async function fetchStudentMessages() {
         }
 
         container.innerHTML = messages.map(msg => {
-            const isTeacher = msg.sender === 'admin' || msg.sender === 'teacher';
+            const isTeacher = msg.sender === "admin" || msg.sender === "teacher";
+            const msgDate = msg.date || getLocalCalendarDate(new Date(msg.createdAt));
             const metaParts = [];
+
             if (msg.subject) metaParts.push(`<span class="font-semibold text-indigo-700">${escapeHtml(msg.subject)}</span>`);
             if (msg.topic) metaParts.push(`<span>${escapeHtml(msg.topic)}</span>`);
-            if (msg.date) metaParts.push(`<span class="text-slate-400">${escapeHtml(msg.date)}</span>`);
+            metaParts.push(`<span class="font-medium text-indigo-600">${escapeHtml(msgDate)}</span>`);
 
             return `
-                <div class="message-bubble ${isTeacher ? 'bg-indigo-50 border-indigo-200 text-indigo-900 ml-4' : 'bg-white border-slate-200 text-slate-800 mr-4'} border rounded-xl p-3 text-xs shadow-sm">
+                <div class="message-bubble ${isTeacher ? "bg-indigo-50 border-indigo-200 text-indigo-900 ml-4" : "bg-white border-slate-200 text-slate-800 mr-4"} border rounded-xl p-3 text-xs shadow-sm">
                     <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1">
-                        <span class="font-bold ${isTeacher ? 'text-indigo-600' : 'text-slate-600'}">
-                            ${isTeacher ? 'Teacher Response' : 'You'}
+                        <span class="font-bold ${isTeacher ? "text-indigo-600" : "text-slate-600"}">
+                            ${isTeacher ? "Teacher Response" : "You"}
                         </span>
-                        <span>${new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        <span>${new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                     </div>
-                    ${metaParts.length ? `<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500 border-b border-slate-100 pb-1 mb-1.5">${metaParts.join(' • ')}</div>` : ''}
+                    <div class="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500 border-b border-slate-100 pb-1 mb-1.5">
+                        ${metaParts.join(" • ")}
+                    </div>
                     <p class="whitespace-pre-wrap">${escapeHtml(msg.message)}</p>
                 </div>
             `;
-        }).join('');
+        }).join("");
 
         container.scrollTop = container.scrollHeight;
 
@@ -177,30 +236,30 @@ async function fetchStudentMessages() {
 
 window.logoutStudent = function() {
     currentStudent = null;
-    document.getElementById('studentCodeInput').value = '';
-    document.getElementById('step-login').classList.remove('hidden');
-    document.getElementById('step-messaging').classList.add('hidden');
-    document.getElementById('student-badge').classList.add('hidden');
+    document.getElementById("studentCodeInput").value = "";
+    document.getElementById("step-login").classList.remove("hidden");
+    document.getElementById("step-messaging").classList.add("hidden");
+    document.getElementById("student-badge").classList.add("hidden");
     showToast("Logged out.", "info");
 };
 
 function escapeHtml(text) {
-    const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
-    return text.replace(/[&<>"']/g, m => map[m]);
+    const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" };
+    return String(text).replace(/[&<>"']/g, m => map[m]);
 }
 
-function showToast(message, type = 'success') {
-    const toast = document.getElementById('toast');
-    const toastMsg = document.getElementById('toast-message');
-    const toastIcon = document.getElementById('toast-icon');
+function showToast(message, type = "success") {
+    const toast = document.getElementById("toast");
+    const toastMsg = document.getElementById("toast-message");
+    const toastIcon = document.getElementById("toast-icon");
 
     if (!toast || !toastMsg) return;
     toastMsg.innerText = message;
     if (toastIcon) {
-        toastIcon.setAttribute('data-lucide', type === 'error' ? 'alert-circle' : 'check-circle-2');
-        if (typeof lucide !== 'undefined') lucide.createIcons();
+        toastIcon.setAttribute("data-lucide", type === "error" ? "alert-circle" : "check-circle-2");
+        if (typeof lucide !== "undefined") lucide.createIcons();
     }
 
-    toast.classList.remove('translate-x-full');
-    setTimeout(() => toast.classList.add('translate-x-full'), 3500);
+    toast.classList.remove("translate-x-full");
+    setTimeout(() => toast.classList.add("translate-x-full"), 3500);
 }
