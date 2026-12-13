@@ -48,7 +48,7 @@
         </div>
 
         <!-- Step 2: Messaging View (Hidden by Default) -->
-        <div id="step-messaging" class="hidden flex flex-col h-[540px]">
+        <div id="step-messaging" class="hidden flex flex-col h-[520px]">
             
             <!-- Student Meta Bar (Calendar-Matched Date) -->
             <div class="bg-slate-50 p-3 border-b border-slate-200 text-xs flex justify-between items-center text-slate-600">
@@ -66,62 +66,51 @@
             <div id="student-messages-list" class="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50/50"></div>
 
             <!-- Input Area -->
-            <form onsubmit="sendStudentMessage(event)" class="p-3 bg-white border-t border-slate-200 space-y-2">
-                <div class="flex items-center justify-between gap-2">
-                    <label for="calendarDateInput" class="text-[10px] font-semibold text-slate-500 flex items-center gap-1">
-                        <i data-lucide="calendar-check" class="w-3 h-3 text-indigo-500"></i>
-                        <span>Calendar Date</span>
-                    </label>
-                    <input type="date" id="calendarDateInput" onchange="syncBadgeFromCalendar(this.value)" class="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                </div>
-                <div class="flex gap-2">
-                    <input type="text" id="messageText" placeholder="Type a message for your teacher..." required class="flex-1 px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white p-2 rounded-xl transition-colors">
-                        <i data-lucide="send" class="w-4 h-4"></i>
-                    </button>
-                </div>
+            <form onsubmit="handleSendMessage(event)" class="p-3 bg-white border-t border-slate-200 flex gap-2">
+                <input type="text" id="messageText" placeholder="Type a message for your teacher..." required class="flex-1 px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white p-2 rounded-xl transition-colors">
+                    <i data-lucide="send" class="w-4 h-4"></i>
+                </button>
             </form>
         </div>
 
     </div>
 
     <script>
-        function formatCalendarIso(dateObj) {
+        let activeCalendarDate = "";
+
+        function getCalendarDateParts(dateObj = new Date()) {
             const year = dateObj.getFullYear();
             const month = String(dateObj.getMonth() + 1).padStart(2, "0");
             const day = String(dateObj.getDate()).padStart(2, "0");
-            return `${year}-${month}-${day}`;
-        }
-
-        function formatCalendarDisplay(isoDateStr) {
-            const [year, month, day] = isoDateStr.split("-").map(Number);
-            const localDate = new Date(year, month - 1, day);
-            return localDate.toLocaleDateString(undefined, {
+            const iso = `${year}-${month}-${day}`;
+            const display = dateObj.toLocaleDateString(undefined, {
                 weekday: "short",
                 month: "short",
                 day: "numeric",
                 year: "numeric"
             });
+            return { iso, display };
         }
 
-        function syncBadgeFromCalendar(isoDateStr) {
+        function setPortalCalendarDate() {
+            const { iso, display } = getCalendarDateParts(new Date());
+            activeCalendarDate = iso;
             const dateBadge = document.getElementById("current-date");
-            if (dateBadge && isoDateStr) {
-                dateBadge.textContent = formatCalendarDisplay(isoDateStr);
+            if (dateBadge) {
+                dateBadge.textContent = display;
             }
         }
 
-        function setPortalToToday() {
-            const todayIso = formatCalendarIso(new Date());
-            const calendarInput = document.getElementById("calendarDateInput");
-            if (calendarInput) {
-                calendarInput.value = todayIso;
+        window.getPortalCalendarDate = function() {
+            if (!activeCalendarDate) {
+                setPortalCalendarDate();
             }
-            syncBadgeFromCalendar(todayIso);
-        }
+            return activeCalendarDate;
+        };
 
         function scheduleEvery24Hours() {
-            setPortalToToday();
+            setPortalCalendarDate();
 
             const now = new Date();
             const nextMidnight = new Date(
@@ -133,10 +122,56 @@
             const msUntilMidnight = nextMidnight - now;
 
             setTimeout(() => {
-                setPortalToToday();
-                setInterval(setPortalToToday, 24 * 60 * 60 * 1000);
+                setPortalCalendarDate();
+                setInterval(setPortalCalendarDate, 24 * 60 * 60 * 1000);
             }, msUntilMidnight);
         }
+
+        function appendSentMessageWithDate(text, calendarDate) {
+            const list = document.getElementById("student-messages-list");
+            if (!list || !text) return;
+
+            const bubble = document.createElement("div");
+            bubble.className = "message-bubble bg-white border border-slate-200 text-slate-800 mr-4 rounded-xl p-3 text-xs shadow-sm";
+
+            const header = document.createElement("div");
+            header.className = "flex items-center justify-between text-[10px] text-slate-400 mb-1";
+
+            const sender = document.createElement("span");
+            sender.className = "font-bold text-slate-600";
+            sender.textContent = "You";
+
+            const dateLabel = document.createElement("span");
+            dateLabel.className = "font-medium text-indigo-600";
+            dateLabel.textContent = calendarDate;
+
+            const body = document.createElement("p");
+            body.className = "whitespace-pre-wrap";
+            body.textContent = text;
+
+            header.appendChild(sender);
+            header.appendChild(dateLabel);
+            bubble.appendChild(header);
+            bubble.appendChild(body);
+            list.appendChild(bubble);
+            list.scrollTop = list.scrollHeight;
+        }
+
+        window.handleSendMessage = async function(event) {
+            event.preventDefault();
+            const input = document.getElementById("messageText");
+            const text = input ? input.value.trim() : "";
+            if (!text) return;
+
+            const calendarDate = window.getPortalCalendarDate();
+
+            if (typeof window.sendStudentMessage === "function") {
+                window.sendStudentMessage(event, calendarDate);
+            }
+
+            appendSentMessageWithDate(text, calendarDate);
+            input.value = "";
+        };
 
         document.addEventListener("DOMContentLoaded", () => {
             scheduleEvery24Hours();
