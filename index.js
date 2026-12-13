@@ -84,7 +84,14 @@ window.sendStudentMessage = async function(event) {
     event.preventDefault();
     if (!currentStudent) return;
 
+    const subjectInput = document.getElementById('messageSubject');
+    const topicInput = document.getElementById('messageTopic');
+    const dateInput = document.getElementById('messageDate');
     const messageInput = document.getElementById('messageText');
+
+    const subject = subjectInput ? subjectInput.value.trim() : '';
+    const topic = topicInput ? topicInput.value.trim() : '';
+    const selectedDate = (dateInput && dateInput.value) ? dateInput.value : new Date().toISOString().split('T')[0];
     const content = messageInput.value.trim();
 
     if (!content) return;
@@ -95,6 +102,9 @@ window.sendStudentMessage = async function(event) {
         id: studentIdQuery,
         studentName: currentStudent.fullName || `${currentStudent.firstName || ''} ${currentStudent.lastName || ''}`.trim(),
         grade: currentStudent.grade || 'N/A',
+        subject,
+        topic,
+        date: selectedDate,
         message: content,
         createdAt: new Date().toISOString(),
         sender: 'student'
@@ -102,6 +112,8 @@ window.sendStudentMessage = async function(event) {
 
     try {
         await addDoc(collection(db, "student_communications"), payload);
+        if (subjectInput) subjectInput.value = '';
+        if (topicInput) topicInput.value = '';
         messageInput.value = '';
         showToast("Message sent to teacher!", "success");
         await fetchStudentMessages();
@@ -135,17 +147,26 @@ async function fetchStudentMessages() {
             return;
         }
 
-        container.innerHTML = messages.map(msg => `
-            <div class="message-bubble ${msg.sender === 'admin' || msg.sender === 'teacher' ? 'bg-indigo-50 border-indigo-200 text-indigo-900 ml-4' : 'bg-white border-slate-200 text-slate-800 mr-4'} border rounded-xl p-3 text-xs shadow-sm">
-                <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1">
-                    <span class="font-bold ${msg.sender === 'admin' || msg.sender === 'teacher' ? 'text-indigo-600' : 'text-slate-600'}">
-                        ${msg.sender === 'admin' || msg.sender === 'teacher' ? 'Teacher Response' : 'You'}
-                    </span>
-                    <span>${new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+        container.innerHTML = messages.map(msg => {
+            const isTeacher = msg.sender === 'admin' || msg.sender === 'teacher';
+            const metaParts = [];
+            if (msg.subject) metaParts.push(`<span class="font-semibold text-indigo-700">${escapeHtml(msg.subject)}</span>`);
+            if (msg.topic) metaParts.push(`<span>${escapeHtml(msg.topic)}</span>`);
+            if (msg.date) metaParts.push(`<span class="text-slate-400">${escapeHtml(msg.date)}</span>`);
+
+            return `
+                <div class="message-bubble ${isTeacher ? 'bg-indigo-50 border-indigo-200 text-indigo-900 ml-4' : 'bg-white border-slate-200 text-slate-800 mr-4'} border rounded-xl p-3 text-xs shadow-sm">
+                    <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1">
+                        <span class="font-bold ${isTeacher ? 'text-indigo-600' : 'text-slate-600'}">
+                            ${isTeacher ? 'Teacher Response' : 'You'}
+                        </span>
+                        <span>${new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    </div>
+                    ${metaParts.length ? `<div class="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500 border-b border-slate-100 pb-1 mb-1.5">${metaParts.join(' • ')}</div>` : ''}
+                    <p class="whitespace-pre-wrap">${escapeHtml(msg.message)}</p>
                 </div>
-                <p class="whitespace-pre-wrap">${escapeHtml(msg.message)}</p>
-            </div>
-        `).join('');
+            `;
+        }).join('');
 
         container.scrollTop = container.scrollHeight;
 
